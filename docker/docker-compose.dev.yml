@@ -1,0 +1,58 @@
+# Tanpa version (obsolete di Compose v2+)
+services:
+    db:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        container_name: sprk-db
+        environment:
+            SA_PASSWORD: ${DB_PASSWORD}
+            ACCEPT_EULA: "Y"
+            MSSQL_MEMORY_LIMIT_MB: "2048"
+        ports:
+            - "${DB_PORT:-1433}:1433"
+        volumes:
+            - sprk_db_data:/var/opt/mssql
+        networks:
+            - sprk-net
+
+    backend:
+        build:
+            # Repo backend/frontend sejajar dengan 2026-SPRK-infrastructure (satu level di atas)
+            context: ../../2026-SPRK-backend
+            dockerfile: Dockerfile
+        container_name: sprk-backend
+        environment:
+            ASPNETCORE_ENVIRONMENT: "Development"
+            # Make sure this matches your ASP.NET connection string name
+            ConnectionStrings__DefaultConnection: "Server=db;Database=SPRK;User Id=sa;Password=${DB_PASSWORD};TrustServerCertificate=True"
+            ASPNETCORE_URLS: "http://0.0.0.0:5006"
+        depends_on:
+            - db
+        ports:
+            - "${BACKEND_PORT:-5006}:5006"
+        networks:
+            - sprk-net
+
+    frontend:
+        build:
+            context: ../../2026-SPRK-frontend
+            dockerfile: Dockerfile
+            args:
+                VITE_API_BASE_URL: ${VITE_API_BASE_URL}
+        container_name: sprk-frontend
+        environment:
+            # (Hanya untuk referensi; nilai asli sudah dibakar saat build lewat args di atas.)
+            VITE_API_BASE_URL: ${VITE_API_BASE_URL}
+        depends_on:
+            - backend
+        ports:
+            # Container is expected to serve static files on port 80 (e.g. via nginx)
+            - "${FRONTEND_PORT:-5173}:80"
+        networks:
+            - sprk-net
+
+networks:
+    sprk-net:
+        driver: bridge
+
+volumes:
+    sprk_db_data:

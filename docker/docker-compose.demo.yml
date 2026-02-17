@@ -1,0 +1,54 @@
+version: "3.9"
+
+services:
+    db:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        container_name: sprk-db
+        environment:
+            SA_PASSWORD: ${DB_PASSWORD}
+            ACCEPT_EULA: "Y"
+            MSSQL_MEMORY_LIMIT_MB: "2048"
+        # Untuk demo/produksi biasanya port DB tidak diekspos keluar host,
+        # tetapi bisa dibuka jika sangat diperlukan.
+        # ports:
+        #   - "1433:1433"
+        volumes:
+            - sprk_db_data:/var/opt/mssql
+        networks:
+            - sprk-net
+
+    backend:
+        # Ganti dengan nama image yang sudah dipublish ke registry kalian
+        image: ghcr.io/ORG/sprk-backend:latest
+        container_name: sprk-backend
+        environment:
+            ASPNETCORE_ENVIRONMENT: "Production"
+            ConnectionStrings__DefaultConnection: "Server=db;Database=SPRK;User Id=sa;Password=${DB_PASSWORD};TrustServerCertificate=True"
+            ASPNETCORE_URLS: "http://0.0.0.0:5006"
+        depends_on:
+            - db
+        ports:
+            - "5006:5006"
+        networks:
+            - sprk-net
+
+    frontend:
+        # Ganti dengan nama image yang sudah dipublish ke registry kalian
+        image: ghcr.io/ORG/sprk-frontend:latest
+        container_name: sprk-frontend
+        environment:
+            # Nilai ini digunakan di browser, jadi arahkan ke host/port backend yang terekspos ke publik.
+            VITE_API_BASE_URL: "http://localhost:5006"
+        depends_on:
+            - backend
+        ports:
+            - "80:80"
+        networks:
+            - sprk-net
+
+networks:
+    sprk-net:
+        driver: bridge
+
+volumes:
+    sprk_db_data:

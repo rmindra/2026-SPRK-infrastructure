@@ -1,0 +1,23 @@
+# Environment files
+.env
+INFRA_PLAN.md
+
+# Docker
+**/docker-compose.override.yml
+
+# Logs
+*.log
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Build artifacts (if any generated locally)
+dist/
+build/
+
+# Local temp
+*.tmp
+*.swp

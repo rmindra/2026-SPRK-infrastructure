@@ -1,0 +1,92 @@
+name: Build and publish SPRK backend & frontend images (template)
+
+on:
+  # Sesuaikan trigger sesuai kebutuhan (push, tag, manual dispatch, dll.)
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  # Atur ini di repo infra sebagai Repository Variables (Settings → Variables → Actions)
+  BACKEND_REPO: ORG/2026-SPRK-backend
+  FRONTEND_REPO: ORG/2026-SPRK-frontend
+  BACKEND_IMAGE_NAME: sprk-backend
+  FRONTEND_IMAGE_NAME: sprk-frontend
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout infra repo
+        uses: actions/checkout@v4
+
+      - name: Checkout backend repo
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.BACKEND_REPO }}
+          path: backend
+
+      - name: Checkout frontend repo
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.FRONTEND_REPO }}
+          path: frontend
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20.x"
+
+      # Backend: restore, test, publish
+      - name: Restore & test backend
+        working-directory: backend
+        run: |
+          dotnet restore
+          dotnet test
+
+      - name: Publish backend
+        working-directory: backend
+        run: |
+          dotnet publish -c Release -o out
+
+      # Frontend: install & build
+      - name: Install & build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Log in to container registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets.REGISTRY_USERNAME }}
+          password: ${{ secrets.REGISTRY_PASSWORD }}
+
+      - name: Build & push backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.BACKEND_REPO }}:${{ github.sha }}
+            ${{ env.REGISTRY }}/${{ env.BACKEND_REPO }}:latest
+
+      - name: Build & push frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.FRONTEND_REPO }}:${{ github.sha }}
+            ${{ env.REGISTRY }}/${{ env.FRONTEND_REPO }}:latest
+
