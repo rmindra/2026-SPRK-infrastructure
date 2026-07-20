@@ -1,13 +1,10 @@
--- Init script untuk membuat database SPRK saat SQL Server container pertama kali start
--- File ini akan dijalankan otomatis oleh SQL Server container
-
-IF NOT EXISTS (SELECT * FROM sys.databases WHERE name = 'SPRK')
-BEGIN
-    CREATE DATABASE SPRK;
-    PRINT 'Database SPRK created successfully.';
-END
-ELSE
-BEGIN
-    PRINT 'Database SPRK already exists.';
-END
-GO
+-- PostgreSQL init script
+-- NOTE: Database creation is handled automatically by EF Core migrations on startup.
+-- This file is kept as a reference placeholder.
+--
+-- If you need to manually create the database:
+--   psql -U postgres -c "CREATE DATABASE \"SPRK\";"
+--
+-- To manually reset:
+--   psql -U postgres -c "DROP DATABASE IF EXISTS \"SPRK\";"
+--   psql -U postgres -c "CREATE DATABASE \"SPRK\";"
