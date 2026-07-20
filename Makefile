@@ -1,14 +1,13 @@
 # =============================================================================
 # SPRK — Infrastructure Makefile
 # =============================================================================
-# Usage:
-#   make setup   → copy env example on first run
-#   make dev     → build & start the full dev stack (db + backend + frontend)
-#   make demo    → start demo/production stack (uses pre-built registry images)
-#   make down    → stop and remove all containers
-#   make logs    → tail logs from all containers
-#   make ps      → show running containers
-#   make clean   → stop containers and remove volumes (DESTROYS DB DATA)
+# Usage (all from this directory):
+#   make dev      → One command: setup + build + start everything
+#   make reset    → Wipe all data and start completely fresh
+#   make down     → Stop all containers (keeps DB data)
+#   make logs     → Tail live logs from all containers
+#   make ps       → Show container status
+#   make demo     → Start demo stack with pre-built registry images
 # =============================================================================
 
 # Paths
@@ -17,7 +16,7 @@ COMPOSE_FILE_DEMO := docker/docker-compose.demo.yml
 ENV_FILE          := env/.env
 ENV_EXAMPLE       := env/.env.compose.dev.example
 
-# Docker Compose base commands
+# Docker Compose base commands (always use --env-file so vars are never missing)
 DC_DEV  := docker compose -f $(COMPOSE_FILE_DEV)  --env-file $(ENV_FILE)
 DC_DEMO := docker compose -f $(COMPOSE_FILE_DEMO) --env-file $(ENV_FILE)
 
@@ -29,46 +28,67 @@ DC_DEMO := docker compose -f $(COMPOSE_FILE_DEMO) --env-file $(ENV_FILE)
 .PHONY: help
 help:
 	@echo ""
-	@echo "  SPRK Infrastructure — available commands:"
-	@echo ""
-	@echo "  make setup    Copy .env.compose.dev.example → env/.env  (first-time setup)"
-	@echo "  make dev      Build images from source & start full dev stack"
-	@echo "  make demo     Start demo stack using pre-built registry images"
-	@echo "  make down     Stop all containers (keeps volumes)"
-	@echo "  make logs     Tail logs from all running containers"
-	@echo "  make ps       Show status of all containers"
-	@echo "  make clean    Stop containers & DELETE all volumes  ⚠ destroys DB data"
+	@echo "  SPRK Infrastructure"
+	@echo "  ─────────────────────────────────────────────────────"
+	@echo "  make dev      One command: auto-setup + build + start (safe to re-run)"
+	@echo "  make reset    ⚠  Wipe ALL data and start completely fresh"
+	@echo "  make down     Stop containers, keep DB data (volumes)"
+	@echo "  make logs     Follow live logs from all containers"
+	@echo "  make ps       Show running container status"
+	@echo "  make demo     Start demo stack with registry images"
+	@echo "  ─────────────────────────────────────────────────────"
 	@echo ""
 
 # ---------------------------------------------------------------------------
-# setup — one-time first-run helper
-# ---------------------------------------------------------------------------
-.PHONY: setup
-setup:
-	@if [ -f $(ENV_FILE) ]; then \
-		echo "✔  $(ENV_FILE) already exists. Skipping copy."; \
-	else \
-		cp $(ENV_EXAMPLE) $(ENV_FILE); \
-		echo "✔  Created $(ENV_FILE) from example. Edit it before running 'make dev'."; \
-	fi
-
-# ---------------------------------------------------------------------------
-# dev — build from local source repos
+# dev — THE one command to rule them all
+#   1. Auto-creates env/.env from example if it doesn't exist
+#   2. Stops any running containers (avoids "name already in use" errors)
+#   3. Builds images from local source and starts everything
 # ---------------------------------------------------------------------------
 .PHONY: dev
-dev: _check-env
-	$(DC_DEV) up --build -d
+dev:
+	@# ── Step 1: Auto-create .env from example if missing ──────────────────
+	@if [ ! -f $(ENV_FILE) ]; then \
+		cp $(ENV_EXAMPLE) $(ENV_FILE); \
+		echo ""; \
+		echo "  📄  env/.env not found — auto-created from example."; \
+		echo "      Default password: YourStrong!Passw0rd (edit env/.env to change it)"; \
+		echo ""; \
+	fi
+	@# ── Step 2: Stop existing containers (no more "Conflict" errors) ──────
+	@echo "  ⏹   Stopping any running containers..."
+	@$(DC_DEV) down 2>/dev/null || true
+	@# ── Step 3: Build from source and start all services ─────────────────
+	@echo "  🔨  Building images and starting all services..."
+	@$(DC_DEV) up --build -d
 	@echo ""
 	@echo "  ✅  Dev stack is up!"
-	@echo "  Frontend  →  http://localhost:$$(grep FRONTEND_PORT $(ENV_FILE) | cut -d= -f2)"
-	@echo "  Backend   →  http://localhost:$$(grep BACKEND_PORT  $(ENV_FILE) | cut -d= -f2)"
+	@echo "  Frontend  →  http://localhost:$$(grep -m1 '^FRONTEND_PORT' $(ENV_FILE) | cut -d= -f2)"
+	@echo "  Backend   →  http://localhost:$$(grep -m1 '^BACKEND_PORT' $(ENV_FILE) | cut -d= -f2)"
+	@echo "  Swagger   →  http://localhost:$$(grep -m1 '^BACKEND_PORT' $(ENV_FILE) | cut -d= -f2)/swagger"
+	@echo ""
+	@echo "  💡  Run 'make logs' to see live output. DB migration runs automatically on start."
 	@echo ""
 
 # ---------------------------------------------------------------------------
-# demo — pull images from registry
+# reset — full clean slate (DESTROYS all DB data)
+# ---------------------------------------------------------------------------
+.PHONY: reset
+reset:
+	@echo ""
+	@echo "  ⚠   RESET: Stopping containers and deleting ALL volumes (DB data will be lost)."
+	@echo ""
+	@$(DC_DEV) down -v 2>/dev/null || true
+	@$(MAKE) dev
+
+# ---------------------------------------------------------------------------
+# demo — use pre-built images from registry
 # ---------------------------------------------------------------------------
 .PHONY: demo
-demo: _check-env
+demo:
+	@if [ ! -f $(ENV_FILE) ]; then \
+		cp $(ENV_EXAMPLE) $(ENV_FILE); \
+	fi
 	$(DC_DEMO) up -d
 	@echo ""
 	@echo "  ✅  Demo stack is up!"
@@ -77,20 +97,21 @@ demo: _check-env
 	@echo ""
 
 # ---------------------------------------------------------------------------
-# down — stop containers
+# down — stop containers, keep volumes
 # ---------------------------------------------------------------------------
 .PHONY: down
 down:
 	@echo "Stopping dev stack…"
-	-$(DC_DEV) down
+	@$(DC_DEV) down 2>/dev/null || true
 	@echo "Stopping demo stack…"
-	-$(DC_DEMO) down
+	@$(DC_DEMO) down 2>/dev/null || true
 
 # ---------------------------------------------------------------------------
-# logs — follow logs
+# logs — follow all container logs
 # ---------------------------------------------------------------------------
 .PHONY: logs
-logs: _check-env
+logs:
+	@if [ ! -f $(ENV_FILE) ]; then cp $(ENV_EXAMPLE) $(ENV_FILE); fi
 	$(DC_DEV) logs -f
 
 # ---------------------------------------------------------------------------
@@ -98,28 +119,5 @@ logs: _check-env
 # ---------------------------------------------------------------------------
 .PHONY: ps
 ps:
+	@if [ ! -f $(ENV_FILE) ]; then cp $(ENV_EXAMPLE) $(ENV_FILE); fi
 	$(DC_DEV) ps
-
-# ---------------------------------------------------------------------------
-# clean — nuclear option: stop + remove volumes
-# ---------------------------------------------------------------------------
-.PHONY: clean
-clean:
-	@echo "⚠  This will DELETE all Docker volumes including the database!"
-	@read -p "Are you sure? [y/N]: " confirm && [ "$$confirm" = "y" ] || exit 1
-	-$(DC_DEV)  down -v
-	-$(DC_DEMO) down -v
-	@echo "✔  All containers and volumes removed."
-
-# ---------------------------------------------------------------------------
-# internal guard: ensure env file exists
-# ---------------------------------------------------------------------------
-.PHONY: _check-env
-_check-env:
-	@if [ ! -f $(ENV_FILE) ]; then \
-		echo ""; \
-		echo "  ❌  Missing env file: $(ENV_FILE)"; \
-		echo "  Run  'make setup'  first to create it from the example."; \
-		echo ""; \
-		exit 1; \
-	fi
